@@ -1018,8 +1018,12 @@ def get_api(store_name):
             if not include_charms:
                 query = query.filter(
                     ~Product.store.ilike('%custom_bracelet%'),
+                    ~Product.store.ilike('%ital%'),
                     ~Product.category.ilike('%charm%'),
-                    ~Product.title.ilike('charm %')
+                    ~Product.category.ilike('%custom_bracelet%'),
+                    ~Product.category.ilike('%ital%'),
+                    ~Product.title.ilike('%charm%'),
+                    ~Product.title.ilike('%ital%')
                 )
             matching_prods = query.order_by(Product.sort_order.asc(), Product.id.desc()).all()
         else:

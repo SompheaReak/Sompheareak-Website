@@ -1210,12 +1210,104 @@
                 const res = await fetch('/api/products/all');
                 const data = await res.json();
                 let prods = data.products || [];
+
+                let unpacked = [];
+                prods.forEach(product => {
+                    let variants = product.variants || [];
+                    if (typeof variants === 'string') {
+                        try { variants = JSON.parse(variants); } catch(e) { variants = []; }
+                    }
+
+                    // Exclude Italy bracelet and custom charms
+                    const isItalyBracelet = (product.store || '').toLowerCase().includes('custom_bracelet') ||
+                                            (product.store || '').toLowerCase().includes('ital') ||
+                                            (product.category || '').toLowerCase().includes('charm') ||
+                                            (product.category || '').toLowerCase().includes('custom_bracelet') ||
+                                            (product.category || '').toLowerCase().includes('ital') ||
+                                            (product.title || '').toLowerCase().includes('charm') ||
+                                            (product.title || '').toLowerCase().includes('ital');
+                    if (isItalyBracelet) return;
+
+                    let discountPercent = parseFloat(product.discount_percent) || 0;
+
+                    if (variants && variants.length > 1) {
+                        variants.forEach((v, vIdx) => {
+                            let isGenericName = !v.name || v.name === 'Default Style' || v.name.startsWith('Style ');
+                            let itemName = !isGenericName ? v.name : (product.title ? `${product.title} #${vIdx + 1}` : `Item #${product.id}-${vIdx + 1}`);
+                            let itemPrice = parseFloat(v.price) > 0 ? parseFloat(v.price) : (parseFloat(product.price) || 0);
+                            let vDisc = parseFloat(v.discount_percent) || 0;
+                            let finalDisc = vDisc > 0 ? vDisc : discountPercent;
+                            let itemImg = v.image || product.thumbnail || product.image;
+                            let itemCat = v.category || product.category || 'General';
+                            let itemCode = v.code || product.product_code || '';
+                            let itemStock = v.stock !== undefined ? parseInt(v.stock) : (parseInt(product.stock) || 0);
+
+                            unpacked.push({
+                                id: `${product.id}-${vIdx}`,
+                                productId: product.id,
+                                variantIndex: vIdx,
+                                title: itemName,
+                                productTitle: product.title,
+                                price: itemPrice,
+                                discount_percent: finalDisc,
+                                stock: itemStock,
+                                category: itemCat,
+                                store: product.store || '',
+                                thumbnail: itemImg,
+                                product_code: itemCode
+                            });
+                        });
+                    } else if (variants && variants.length === 1) {
+                        const v = variants[0];
+                        let isGenericName = !v.name || v.name === 'Default Style' || v.name.startsWith('Style ');
+                        let itemName = isGenericName ? product.title : v.name;
+                        let itemPrice = parseFloat(v.price) > 0 ? parseFloat(v.price) : (parseFloat(product.price) || 0);
+                        let vDisc = parseFloat(v.discount_percent) || 0;
+                        let finalDisc = vDisc > 0 ? vDisc : discountPercent;
+                        let itemImg = product.use_custom_thumbnail && product.thumbnail ? product.thumbnail : (v.image || product.thumbnail || product.image);
+                        let itemCat = v.category || product.category || 'General';
+                        let itemCode = v.code || product.product_code || '';
+                        let itemStock = v.stock !== undefined ? parseInt(v.stock) : (parseInt(product.stock) || 0);
+
+                        unpacked.push({
+                            id: `${product.id}-0`,
+                            productId: product.id,
+                            variantIndex: 0,
+                            title: itemName,
+                            productTitle: product.title,
+                            price: itemPrice,
+                            discount_percent: finalDisc,
+                            stock: itemStock,
+                            category: itemCat,
+                            store: product.store || '',
+                            thumbnail: itemImg,
+                            product_code: itemCode
+                        });
+                    } else {
+                        let itemPrice = parseFloat(product.price) || 0;
+                        unpacked.push({
+                            id: `${product.id}-0`,
+                            productId: product.id,
+                            variantIndex: 0,
+                            title: product.title,
+                            productTitle: product.title,
+                            price: itemPrice,
+                            discount_percent: discountPercent,
+                            stock: parseInt(product.stock) || 0,
+                            category: product.category || 'General',
+                            store: product.store || '',
+                            thumbnail: product.thumbnail || product.image,
+                            product_code: product.product_code || ''
+                        });
+                    }
+                });
+
                 // Shuffle array so products in general page are always random on every page load/refresh
-                for (let i = prods.length - 1; i > 0; i--) {
+                for (let i = unpacked.length - 1; i > 0; i--) {
                     const j = Math.floor(Math.random() * (i + 1));
-                    [prods[i], prods[j]] = [prods[j], prods[i]];
+                    [unpacked[i], unpacked[j]] = [unpacked[j], unpacked[i]];
                 }
-                catalogAllProducts = prods;
+                catalogAllProducts = unpacked;
                 renderCatalogProducts();
             } catch (err) {
                 console.error('Failed to load products:', err);
@@ -1260,10 +1352,14 @@
             if (!grid) return;
 
             let filtered = catalogAllProducts.filter(p => {
-                const isCharm = (p.store || '').toLowerCase().includes('custom_bracelet') ||
-                                (p.category || '').toLowerCase().includes('charm') ||
-                                (p.title || '').toLowerCase().startsWith('charm ');
-                return !isCharm;
+                const isItalyBracelet = (p.store || '').toLowerCase().includes('custom_bracelet') ||
+                                        (p.store || '').toLowerCase().includes('ital') ||
+                                        (p.category || '').toLowerCase().includes('charm') ||
+                                        (p.category || '').toLowerCase().includes('custom_bracelet') ||
+                                        (p.category || '').toLowerCase().includes('ital') ||
+                                        (p.title || '').toLowerCase().includes('charm') ||
+                                        (p.title || '').toLowerCase().includes('ital');
+                return !isItalyBracelet;
             });
 
             // Filter category
@@ -1273,7 +1369,7 @@
                     const stores = (p.store || '').toLowerCase().split(',').map(s => s.trim());
                     const catMatch = (p.category || '').toLowerCase().includes(target);
                     if (target === 'bracelet') {
-                        return stores.includes('bracelet') || (catMatch && !p.store.includes('custom_bracelet'));
+                        return (stores.includes('bracelet') || catMatch) && !p.store.includes('custom_bracelet') && !p.store.includes('ital');
                     }
                     return stores.some(s => s.includes(target)) || catMatch;
                 });
@@ -1284,10 +1380,11 @@
             if (q) {
                 filtered = filtered.filter(p => {
                     const titleMatch = (p.title || '').toLowerCase().includes(q);
+                    const prodTitleMatch = (p.productTitle || '').toLowerCase().includes(q);
                     const codeMatch = (p.product_code || '').toLowerCase().includes(q);
                     const catMatch = (p.category || '').toLowerCase().includes(q);
                     const storeMatch = (p.store || '').toLowerCase().includes(q);
-                    return titleMatch || codeMatch || catMatch || storeMatch;
+                    return titleMatch || prodTitleMatch || codeMatch || catMatch || storeMatch;
                 });
             }
 
@@ -1324,9 +1421,12 @@
                 const hasDiscount = discount > 0;
                 const finalPrice = hasDiscount ? price * (1 - discount / 100) : price;
                 const priceKHR = Math.round(finalPrice * UNIVERSAL_CART_RATE);
+                const isSoldOut = parseInt(p.stock) <= 0;
 
                 let badgeHtml = '';
-                if (hasDiscount) {
+                if (isSoldOut) {
+                    badgeHtml = `<div class="absolute top-2 left-2 z-10 bg-slate-900/90 text-white text-[9px] font-black px-1.5 py-0.5 rounded shadow">អស់ស្តុក (Sold Out)</div>`;
+                } else if (hasDiscount) {
                     badgeHtml = `<div class="absolute top-2 left-2 z-10 bg-red-600 text-white text-[9px] font-black px-1.5 py-0.5 rounded shadow">-${Math.round(discount)}%</div>`;
                 }
 
@@ -1356,8 +1456,8 @@
                                     <span class="font-black text-xs sm:text-sm text-[#ea580c] leading-none block">$${finalPrice.toFixed(2)}</span>
                                     <span class="text-[8px] font-bold text-slate-400 leading-none mt-0.5 block">${priceKHR.toLocaleString()}៛</span>
                                 </div>
-                                <button onclick="addCatalogProductToCart(${p.id})" class="w-8 h-8 bg-slate-50 border border-slate-200 rounded-xl flex items-center justify-center text-slate-700 hover:bg-[#ea580c] hover:text-white hover:border-[#ea580c] transition-all shadow-sm active:scale-90 shrink-0" title="Add to Cart">
-                                    <i class="fa-solid fa-plus text-[10px]"></i>
+                                <button onclick="addCatalogProductToCart('${p.id}')" ${isSoldOut ? 'disabled' : ''} class="w-8 h-8 ${isSoldOut ? 'bg-slate-100 text-slate-300 cursor-not-allowed border-slate-100' : 'bg-slate-50 border-slate-200 text-slate-700 hover:bg-[#ea580c] hover:text-white hover:border-[#ea580c] active:scale-90 shadow-sm'} border rounded-xl flex items-center justify-center transition-all shrink-0" title="${isSoldOut ? 'Sold Out' : 'Add to Cart'}">
+                                    <i class="fa-solid ${isSoldOut ? 'fa-ban' : 'fa-plus'} text-[10px]"></i>
                                 </button>
                             </div>
                         </div>
@@ -1367,29 +1467,55 @@
             }).join('');
         }
 
-        function addCatalogProductToCart(productId) {
-            const prod = catalogAllProducts.find(p => p.id === productId);
+        function addCatalogProductToCart(itemId) {
+            const prod = catalogAllProducts.find(p => String(p.id) === String(itemId));
             if (!prod) return;
-            syncCartFromStorage();
-            const existing = globalStoreCart.find(item => item.id == prod.id);
-            if (existing) {
-                existing.qty = (parseInt(existing.qty) || 1) + 1;
-            } else {
-                const discount = parseFloat(prod.discount_percent) || 0;
-                const basePrice = parseFloat(prod.price) || 0;
-                const finalPrice = discount > 0 ? basePrice * (1 - discount / 100) : basePrice;
+            if (parseInt(prod.stock) <= 0) return alert("ទំនិញនេះអស់ពីស្តុកហើយ (Out of stock)");
 
-                globalStoreCart.push({
-                    id: prod.id,
+            const discount = parseFloat(prod.discount_percent) || 0;
+            const basePrice = parseFloat(prod.price) || 0;
+            const finalPrice = discount > 0 ? basePrice * (1 - discount / 100) : basePrice;
+
+            if (typeof window.addToGlobalCart === 'function') {
+                window.addToGlobalCart({
+                    productId: prod.productId,
+                    variantId: String(prod.id),
+                    name: prod.title,
                     title: prod.title,
+                    style: prod.productTitle && prod.productTitle !== prod.title ? prod.productTitle : 'Standard Option',
                     price: finalPrice,
                     priceUSD: finalPrice,
-                    qty: 1,
                     image: prod.thumbnail || '',
-                    selected: true
+                    stock: prod.stock,
+                    type: 'option',
+                    mainVariantId: `${prod.productId}-0`,
+                    code: prod.product_code || '',
+                    qty: 1
                 });
+            } else {
+                syncCartFromStorage();
+                const existing = globalStoreCart.find(item => String(item.variantId || item.id) === String(prod.id));
+                if (existing) {
+                    existing.qty = (parseInt(existing.qty) || 1) + 1;
+                } else {
+                    globalStoreCart.push({
+                        id: prod.id,
+                        variantId: String(prod.id),
+                        productId: prod.productId,
+                        variantIndex: prod.variantIndex,
+                        title: prod.title,
+                        name: prod.title,
+                        price: finalPrice,
+                        priceUSD: finalPrice,
+                        qty: 1,
+                        image: prod.thumbnail || '',
+                        selected: true,
+                        code: prod.product_code || ''
+                    });
+                }
+                saveGlobalCart();
             }
-            saveGlobalCart();
+            if (typeof updateCartBadge === 'function') updateCartBadge();
             showCatalogToast('បានបន្ថែម ' + prod.title.slice(0, 20) + ' ទៅកន្ត្រក');
         }
 
