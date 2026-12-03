@@ -997,6 +997,16 @@ def checkout():
 _catalog_cache = {}
 CATALOG_CACHE_TTL = 0  # seconds
 
+def _resolve_upload_url(url):
+    if not url or not isinstance(url, str):
+        return url
+    url = url.strip()
+    if url.startswith('/static/uploads/'):
+        admin_base = os.environ.get('ADMIN_PANEL_URL', 'https://store-admin-5uew.onrender.com').rstrip('/')
+        return f"{admin_base}{url}"
+    return url
+
+
 @app.route('/api/products/<store_name>')
 def get_api(store_name):
     now = time.time()
@@ -1044,13 +1054,16 @@ def get_api(store_name):
             try:
                 if p.variants: 
                     v_list = json.loads(p.variants)
+                    for v in v_list:
+                        if isinstance(v, dict) and v.get('image'):
+                            v['image'] = _resolve_upload_url(v['image'])
             except Exception:
                 pass
             
             d_list = []
             try:
                 if getattr(p, 'detail_images', None): 
-                    d_list = json.loads(p.detail_images)
+                    d_list = [_resolve_upload_url(img) for img in json.loads(p.detail_images)]
             except Exception:
                 pass
             
@@ -1062,7 +1075,7 @@ def get_api(store_name):
                 "stock": p.stock,
                 "category": p.category, 
                 "store": p.store or '',
-                "thumbnail": p.image,
+                "thumbnail": _resolve_upload_url(p.image),
                 "discount_percent": getattr(p, 'discount_percent', 0.0) or 0.0,
                 "use_custom_thumbnail": getattr(p, 'use_custom_thumbnail', False) or False,
                 "detail_images": d_list,
@@ -1072,7 +1085,7 @@ def get_api(store_name):
         categories = Category.query.order_by(Category.sort_order.asc()).all()
         res_data = {
             "products": product_list,
-            "categories": [{"name": c.name, "image": c.image} for c in categories]
+            "categories": [{"name": c.name, "image": _resolve_upload_url(c.image)} for c in categories]
         }
         _catalog_cache[cache_key] = {'time': now, 'data': res_data}
         resp = jsonify(res_data)
