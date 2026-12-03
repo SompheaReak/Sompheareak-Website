@@ -995,7 +995,7 @@ def checkout():
         return jsonify({'status': 'error', 'message': 'Failed to process order'}), 400
 
 _catalog_cache = {}
-CATALOG_CACHE_TTL = 30  # seconds
+CATALOG_CACHE_TTL = 0  # seconds
 
 @app.route('/api/products/<store_name>')
 def get_api(store_name):
@@ -1009,7 +1009,7 @@ def get_api(store_name):
     cached = _catalog_cache.get(cache_key)
     if cached and (now - cached['time'] < CATALOG_CACHE_TTL):
         resp = jsonify(cached['data'])
-        resp.headers['Cache-Control'] = 'public, max-age=15, stale-while-revalidate=60'
+        resp.headers['Cache-Control'] = 'no-store'
         return resp
 
     try:
@@ -1076,7 +1076,7 @@ def get_api(store_name):
         }
         _catalog_cache[cache_key] = {'time': now, 'data': res_data}
         resp = jsonify(res_data)
-        resp.headers['Cache-Control'] = 'public, max-age=15, stale-while-revalidate=60'
+        resp.headers['Cache-Control'] = 'no-store'
         return resp
     except Exception as e: 
         print(f"CRITICAL API ERROR: {str(e)}")
