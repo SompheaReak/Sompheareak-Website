@@ -1002,7 +1002,7 @@ def _resolve_upload_url(url):
         return url
     url = url.strip()
     if url.startswith('/static/uploads/'):
-        admin_base = os.environ.get('ADMIN_PANEL_URL', 'https://store-admin-5uew.onrender.com').rstrip('/')
+        admin_base = os.environ.get('ADMIN_PANEL_URL', 'https://somphea-dashboard.onrender.com').rstrip('/')
         return f"{admin_base}{url}"
     return url
 
