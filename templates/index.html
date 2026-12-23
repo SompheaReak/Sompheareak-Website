@@ -107,11 +107,8 @@
             break-inside: avoid;
             -webkit-column-break-inside: avoid;
             page-break-inside: avoid;
-            display: inline-block;
+            display: block;
             width: 100%;
-            contain-intrinsic-size: 0 300px;
-            content-visibility: auto;
-            will-change: transform;
             transition: transform 0.3s cubic-bezier(0.16, 1, 0.3, 1), box-shadow 0.3s cubic-bezier(0.16, 1, 0.3, 1);
         }
         .taobao-waterfall-card:hover {
@@ -1209,16 +1206,7 @@
             try {
                 const res = await fetch('/api/products/all');
                 const data = await res.json();
-                let prods = data.products || [];
-
-                let unpacked = [];
-                prods.forEach(product => {
-                    let variants = product.variants || [];
-                    if (typeof variants === 'string') {
-                        try { variants = JSON.parse(variants); } catch(e) { variants = []; }
-                    }
-
-                    // Exclude Italy bracelet and custom charms
+                let prods = (data.products || []).filter(product => {
                     const isItalyBracelet = (product.store || '').toLowerCase().includes('custom_bracelet') ||
                                             (product.store || '').toLowerCase().includes('ital') ||
                                             (product.category || '').toLowerCase().includes('charm') ||
@@ -1226,88 +1214,15 @@
                                             (product.category || '').toLowerCase().includes('ital') ||
                                             (product.title || '').toLowerCase().includes('charm') ||
                                             (product.title || '').toLowerCase().includes('ital');
-                    if (isItalyBracelet) return;
-
-                    let discountPercent = parseFloat(product.discount_percent) || 0;
-
-                    if (variants && variants.length > 1) {
-                        variants.forEach((v, vIdx) => {
-                            let isGenericName = !v.name || v.name === 'Default Style' || v.name.startsWith('Style ');
-                            let itemName = !isGenericName ? v.name : (product.title ? `${product.title} #${vIdx + 1}` : `Item #${product.id}-${vIdx + 1}`);
-                            let itemPrice = parseFloat(v.price) > 0 ? parseFloat(v.price) : (parseFloat(product.price) || 0);
-                            let vDisc = parseFloat(v.discount_percent) || 0;
-                            let finalDisc = vDisc > 0 ? vDisc : discountPercent;
-                            let itemImg = v.image || product.thumbnail || product.image;
-                            let itemCat = v.category || product.category || 'General';
-                            let itemCode = v.code || product.product_code || '';
-                            let itemStock = v.stock !== undefined ? parseInt(v.stock) : (parseInt(product.stock) || 0);
-
-                            unpacked.push({
-                                id: `${product.id}-${vIdx}`,
-                                productId: product.id,
-                                variantIndex: vIdx,
-                                title: itemName,
-                                productTitle: product.title,
-                                price: itemPrice,
-                                discount_percent: finalDisc,
-                                stock: itemStock,
-                                category: itemCat,
-                                store: product.store || '',
-                                thumbnail: itemImg,
-                                product_code: itemCode
-                            });
-                        });
-                    } else if (variants && variants.length === 1) {
-                        const v = variants[0];
-                        let isGenericName = !v.name || v.name === 'Default Style' || v.name.startsWith('Style ');
-                        let itemName = isGenericName ? product.title : v.name;
-                        let itemPrice = parseFloat(v.price) > 0 ? parseFloat(v.price) : (parseFloat(product.price) || 0);
-                        let vDisc = parseFloat(v.discount_percent) || 0;
-                        let finalDisc = vDisc > 0 ? vDisc : discountPercent;
-                        let itemImg = product.use_custom_thumbnail && product.thumbnail ? product.thumbnail : (v.image || product.thumbnail || product.image);
-                        let itemCat = v.category || product.category || 'General';
-                        let itemCode = v.code || product.product_code || '';
-                        let itemStock = v.stock !== undefined ? parseInt(v.stock) : (parseInt(product.stock) || 0);
-
-                        unpacked.push({
-                            id: `${product.id}-0`,
-                            productId: product.id,
-                            variantIndex: 0,
-                            title: itemName,
-                            productTitle: product.title,
-                            price: itemPrice,
-                            discount_percent: finalDisc,
-                            stock: itemStock,
-                            category: itemCat,
-                            store: product.store || '',
-                            thumbnail: itemImg,
-                            product_code: itemCode
-                        });
-                    } else {
-                        let itemPrice = parseFloat(product.price) || 0;
-                        unpacked.push({
-                            id: `${product.id}-0`,
-                            productId: product.id,
-                            variantIndex: 0,
-                            title: product.title,
-                            productTitle: product.title,
-                            price: itemPrice,
-                            discount_percent: discountPercent,
-                            stock: parseInt(product.stock) || 0,
-                            category: product.category || 'General',
-                            store: product.store || '',
-                            thumbnail: product.thumbnail || product.image,
-                            product_code: product.product_code || ''
-                        });
-                    }
+                    return !isItalyBracelet;
                 });
 
                 // Shuffle array so products in general page are always random on every page load/refresh
-                for (let i = unpacked.length - 1; i > 0; i--) {
+                for (let i = prods.length - 1; i > 0; i--) {
                     const j = Math.floor(Math.random() * (i + 1));
-                    [unpacked[i], unpacked[j]] = [unpacked[j], unpacked[i]];
+                    [prods[i], prods[j]] = [prods[j], prods[i]];
                 }
-                catalogAllProducts = unpacked;
+                catalogAllProducts = prods;
                 renderCatalogProducts();
             } catch (err) {
                 console.error('Failed to load products:', err);
@@ -1431,6 +1346,7 @@
                 }
 
                 const imgUrl = p.thumbnail || 'https://placehold.co/400x400/f8fafc/ea580c?text=SompheaReak';
+                const safeTitle = String(p.title || '').replace(/"/g, '&quot;');
                 const cardAspect = aspectPatterns[idx % aspectPatterns.length];
 
                 return `
@@ -1438,7 +1354,7 @@
                     <div class="bg-white rounded-[20px] border border-slate-200/80 shadow-sm overflow-hidden flex flex-col group hover:shadow-md hover:border-orange-200 hover:-translate-y-0.5 transition-all">
                         <div class="${cardAspect} bg-slate-50/50 relative overflow-hidden flex items-center justify-center p-3 border-b border-slate-100 cursor-pointer" onclick="openImageViewer('${imgUrl}')">
                             ${badgeHtml}
-                            <img src="${imgUrl}" alt="${p.title}" class="max-w-full max-h-full object-contain mix-blend-multiply group-hover:scale-105 transition-transform duration-300" onerror="this.src='https://placehold.co/400x400/f8fafc/ea580c?text=Product'">
+                            <img src="${imgUrl}" alt="${safeTitle}" loading="lazy" decoding="async" class="max-w-full max-h-full object-contain mix-blend-multiply group-hover:scale-105 transition-transform duration-300" onerror="this.onerror=null;this.src='https://placehold.co/400x400/f8fafc/ea580c?text=Product'">
                         </div>
                         <div class="p-3 flex flex-col flex-grow justify-between">
                             <div>
@@ -1446,7 +1362,7 @@
                                     <span>${p.category || p.store || 'Item'}</span>
                                     ${p.product_code ? `<span class="bg-slate-100 px-1 py-0.5 rounded text-[8px] font-mono text-slate-500">#${p.product_code}</span>` : ''}
                                 </div>
-                                <h3 class="font-black text-xs text-slate-900 line-clamp-2 leading-tight group-hover:text-[#ea580c] transition-colors" title="${p.title}">
+                                <h3 class="font-black text-xs text-slate-900 line-clamp-2 leading-tight group-hover:text-[#ea580c] transition-colors" title="${safeTitle}">
                                     ${p.title}
                                 </h3>
                             </div>
@@ -1475,36 +1391,39 @@
             const discount = parseFloat(prod.discount_percent) || 0;
             const basePrice = parseFloat(prod.price) || 0;
             const finalPrice = discount > 0 ? basePrice * (1 - discount / 100) : basePrice;
+            const productId = prod.productId || prod.id;
+            const variantId = `${productId}-0`;
 
             if (typeof window.addToGlobalCart === 'function') {
                 window.addToGlobalCart({
-                    productId: prod.productId,
-                    variantId: String(prod.id),
+                    productId: productId,
+                    variantId: variantId,
                     name: prod.title,
                     title: prod.title,
-                    style: prod.productTitle && prod.productTitle !== prod.title ? prod.productTitle : 'Standard Option',
+                    style: 'Standard',
                     price: finalPrice,
                     priceUSD: finalPrice,
                     image: prod.thumbnail || '',
                     stock: prod.stock,
                     type: 'option',
-                    mainVariantId: `${prod.productId}-0`,
+                    mainVariantId: variantId,
                     code: prod.product_code || '',
                     qty: 1
                 });
             } else {
                 syncCartFromStorage();
-                const existing = globalStoreCart.find(item => String(item.variantId || item.id) === String(prod.id));
+                const existing = globalStoreCart.find(item => String(item.variantId || item.id) === variantId || String(item.id) === String(prod.id));
                 if (existing) {
                     existing.qty = (parseInt(existing.qty) || 1) + 1;
                 } else {
                     globalStoreCart.push({
-                        id: prod.id,
-                        variantId: String(prod.id),
-                        productId: prod.productId,
-                        variantIndex: prod.variantIndex,
+                        id: variantId,
+                        variantId: variantId,
+                        productId: productId,
+                        variantIndex: 0,
                         title: prod.title,
                         name: prod.title,
+                        style: 'Standard',
                         price: finalPrice,
                         priceUSD: finalPrice,
                         qty: 1,
